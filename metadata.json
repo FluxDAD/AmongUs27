@@ -1,0 +1,6 @@
+{
+  "name": "Among Us Lobby Checker – Codespaces Setup",
+  "description": "GitHub Codespaces Setup-Companion, Koordinaten-Kalibrierung (config.json) und OCR-Tester für den Headless Android Among-Us-Discord-Bot.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

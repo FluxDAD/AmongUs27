@@ -1,0 +1,64 @@
+Erstelle in meinem GitHub-Repository ein vollständiges, produktionsreifes Setup für **GitHub Codespaces**, mit dem ein Discord-Bot über einen lokalen Headless-Android-Emulator (mit Among Us installiert) per Befehl `/check <CODE>` prüft, ob eine Among-Us-Lobby offen, voll, bereits gestartet oder geschlossen ist.
+
+WICHTIGE ARCHITEKTUR-REGELN:
+1. Versuche NICHT, das Innersloth/Hazel-Netzwerkprotokoll oder Epic-Online-Services-Auth direkt in Python nachzubauen. Nutze stattdessen zwingend einen echten **x86_64 Android Emulator (mit KVM)** + **ADB** + **Screenshot-Texterkennung (OCR)**.
+2. **Persistenz des Google-Logins:** Der Nutzer loggt sich einmalig über noVNC in Google Play / Among Us ein (so erneuert Android das 1-Stunden-Access-Token automatisch über das gespeicherte Refresh-Token). Das AVD muss deshalb persistent gespeichert werden und darf beim Neustart des Codespaces NICHT überschrieben werden.
+3. **Hintergrundbetrieb (`tmux`):** Der Bot wird oft vom Smartphone-Browser aus gestartet. Sobald der Browser geschlossen oder in die Among-Us-App gewechselt wird, trennt sich das Terminal. Starte Emulator und Bot daher zwingend in getrennten `tmux`-Sessions, damit nichts durch `SIGHUP` sofort beendet wird.
+
+Bitte erstelle folgende Struktur, teste sie soweit möglich im Terminal und pushe alles sauber (ohne Secrets/SDK-Dateien) in mein GitHub-Repository:
+
+1. `.gitignore` & Konfiguration
+- Ignoriere `.env`, heruntergeladene `.apk`/`.xapk`-Dateien, Android-SDK-/AVD-Ordner, `*.log`, Debug-Screenshots und Python-Caches (`__pycache__`, `.venv`).
+- Lade `DISCORD_TOKEN` über Umgebungsvariablen / `.env` (erstelle eine `.env.example` und dokumentiere die Nutzung von GitHub Codespaces Secrets).
+
+2. `.devcontainer/devcontainer.json` & System-Setup
+- Basis: Ubuntu 22.04 oder 24.04 mit Python 3.11+ und Java 17.
+- Aktiviere KVM via `"runArgs": ["--device=/dev/kvm"]` und stelle sicher, dass `/dev/kvm` korrekt nutzbar ist (inkl. Rechte-Check / Fallback-Hinweis, falls KVM in der VM nicht aktiv ist).
+- Installiere im Setup:
+  - Android SDK Commandline-Tools (`sdkmanager`), `platform-tools` (`adb`), `emulator` und ein x86_64 Android System Image (mit Google Play Store, API 33 oder 34).
+  - `xvfb`, `x11vnc`, `novnc`, `websockify`, `tmux`.
+  - `tesseract-ocr` (mit englischem UND deutschem Sprachpaket) sowie Python-Pakete (`discord.py`, `pytesseract`, `pillow`, `python-dotenv`).
+- Leite Port `6080` (noVNC) in der `devcontainer.json` weiter, damit ich mich einmalig im Browser bei Google Play / Among Us einloggen kann.
+
+3. Skripte (`scripts/`)
+- `scripts/start_emulator.sh`:
+  - Setze `ANDROID_AVD_HOME` auf einen persistenten Pfad im Codespace (der beim Stoppen & erneuten Starten des Codespaces erhalten bleibt und in `.gitignore` steht).
+  - WICHTIG: Führe `avdmanager create avd` NUR aus, wenn das AVD noch NICHT existiert (kein blindes `--force` bei jedem Start!), damit mein Google-Play- & Among-Us-Login erhalten bleibt.
+  - Starte `Xvfb :99`, `x11vnc`, `noVNC` auf Port 6080 und anschließend den Emulator (`-gpu swiftshader_indirect -no-audio`, ausreichend RAM z. B. 3072–4096 MB) im Hintergrund, und warte bis `adb wait-for-device` und `sys.boot_completed=1` bereit sind.
+- `scripts/install_apk.sh`:
+  - Hilfsskript, das wahlweise eine einzelne `.apk` per `adb install` oder entpackte Split-APKs / `.xapk` per `adb install-multiple` installiert.
+- `scripts/start_all.sh`:
+  - Startet den Emulator (falls noch nicht laufend) und `bot.py` in benannten `tmux`-Sessions (z. B. `emulator` und `bot`) mit Logging in Logdateien, sodass beim Schließen des Browsers oder App-Wechsel auf dem Handy alles weiterläuft.
+
+4. Kalibrierung (`config.json` & `calibrate.py`)
+- Speichere alle Touch-Koordinaten (`online_btn`, `enter_code_box`, `join_btn`, `leave_lobby_btn`, `error_ok_btn` etc.), Package-Namen (`com.innersloth.spacemafia`), Timeouts und Cooldown in `config.json`.
+- Schreibe `calibrate.py`, das einen aktuellen ADB-Screenshot zieht und mit einem beschrifteten Koordinaten-Raster (Linien + Pixel-Zahlen alle 100px) speichert, damit ich unbekannte Button-Positionen schnell ablesen und in `config.json` eintragen kann.
+
+5. Discord-Bot (`bot.py`)
+- Nutze `discord.py` mit Slash-Commands:
+  - `/check <code: str>`: Prüft, ob `code` exakt 6 Buchstaben (`A-Z`) hat.
+  - `/status`: Prüft, ob ADB verbunden ist, der Emulator läuft und Among Us gestartet ist.
+- **Warteschlange & Anti-Spam:**
+  - Nutze `asyncio.Lock()`, damit immer nur **ein** Check gleichzeitig im Emulator läuft (parallele Anfragen sauber einreihen oder mit Hinweis blockieren).
+  - Baue einen konfigurierbaren Cooldown zwischen Checks ein (Standard z. B. 20 Sekunden), um Innersloths „Too many lobby requests“-Sperre zu vermeiden.
+- **Prüfablauf per ADB:**
+  - Prüfe/stelle sicher, dass Among Us im Vordergrund ist (sonst per `am start` / `monkey` starten).
+  - Tippe per `adb shell input tap` das Code-Feld an, lösche ggf. alten Text, gib den Code per `adb shell input text` ein und tippe auf „Beitreten“.
+  - Ziehe in einer kurzen Schleife (z. B. jede Sekunde, max. 10 Sekunden Timeout) Screenshots über `adb exec-out screencap -p` und werte den Text per `pytesseract` (Englisch & Deutsch abdecken!) aus:
+    - Lobby offen / Warteraum erkannt (z. B. `PRIVATE`, `PUBLIC`, `Customize`, `Anpassen`, Spielerzahl `x/15`) -> **SOFORT** Lobby wieder verlassen (`leave_lobby_btn` / Back), Ergebnis `🟢 Lobby offen` in Discord melden.
+    - Bereits gestartet (`already started`, `bereits begonnen`) -> Fehlermeldung wegklicken, Ergebnis `🔴 Spiel läuft bereits (Zu)` melden.
+    - Voll (`is full`, `voll`) -> wegklicken, Ergebnis `🟡 Lobby ist voll` melden.
+    - Nicht gefunden (`could not find`, `nicht gefunden`) -> wegklicken, Ergebnis `⚫ Lobby nicht gefunden / geschlossen` melden.
+    - Rate-Limit (`too many`) -> wegklicken, Warnung melden.
+    - Timeout / unklar -> Debug-Screenshot lokal speichern und `⚪ Unklar (Timeout)` melden.
+
+6. `README.md` (auf Deutsch)
+- Klare Schritt-für-Schritt-Anleitung für mich:
+  1. Vor dem Erstellen des Codespaces in GitHub unter *Settings → Codespaces → Default idle timeout* auf `240` Minuten (4 Stunden) stellen (gilt für neu erstellte Codespaces).
+  2. Codespace mit möglichst **4 Cores / 16 GB RAM** erstellen und `DISCORD_TOKEN` als GitHub Codespaces Secret hinterlegen.
+  3. Port `6080` (noVNC) öffnen, um mich einmalig bei Google Play & Among Us einzuloggen (am besten mit einem Zweit-/Test-Account).
+  4. Mit `python calibrate.py` einmal die Button-Koordinaten kontrollieren und in `config.json` anpassen.
+  5. Alles mit `./scripts/start_all.sh` in `tmux` starten (inkl. Befehl, wie ich per `tmux attach -t bot` in die Logs schaue).
+  6. Wichtiger Hinweis: Nach dem Spielen den Codespace nur **stoppen** (nicht löschen), damit mein Google-Login erhalten bleibt, und monatliche Gratis-Stunden / Storage im Blick behalten.
+
+Führe abschließend Syntax- und Shellcheck-/Python-Tests für alle erstellten Dateien im Terminal aus, sag mir Bescheid falls noch manuelle Schritte nötig sind, und pushe alles in mein GitHub-Repository.

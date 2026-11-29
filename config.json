@@ -1,0 +1,54 @@
+{
+  "package_name": "com.innersloth.spacemafia",
+  "avd_name": "amongus_pixel",
+  "adb_serial": "emulator-5554",
+  "screen_width": 1280,
+  "screen_height": 720,
+  "cooldown_sec": 20,
+  "ocr_languages": "eng+deu",
+  "debug_screenshots_dir": "debug_screenshots",
+  "timeouts": {
+    "check_timeout_sec": 10.0,
+    "poll_interval_sec": 1.0,
+    "tap_delay_sec": 0.45,
+    "app_launch_wait_sec": 5.0,
+    "boot_timeout_sec": 180
+  },
+  "coordinates": {
+    "play_btn": {
+      "x": 640,
+      "y": 530,
+      "label": "Play / Spielen (Hauptmenü)"
+    },
+    "online_btn": {
+      "x": 850,
+      "y": 430,
+      "label": "Online-Modus"
+    },
+    "enter_code_box": {
+      "x": 640,
+      "y": 480,
+      "label": "Code-Eingabefeld (Private Lobby)"
+    },
+    "join_btn": {
+      "x": 790,
+      "y": 480,
+      "label": "Pfeil / Beitreten-Button"
+    },
+    "leave_lobby_btn": {
+      "x": 70,
+      "y": 65,
+      "label": "Zahnrad / Lobby verlassen"
+    },
+    "leave_confirm_btn": {
+      "x": 540,
+      "y": 430,
+      "label": "Verlassen bestätigen"
+    },
+    "error_ok_btn": {
+      "x": 640,
+      "y": 440,
+      "label": "Fehlermeldung OK / Schließen"
+    }
+  }
+}

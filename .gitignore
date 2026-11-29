@@ -1,0 +1,40 @@
+# Dependencies & Build Artifacts (Web Companion)
+node_modules/
+build/
+dist/
+coverage/
+.playwright-cli/
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Android SDK, Persistent AVD & APKs
+.android-sdk/
+.android-avd/
+android-sdk/
+avd/
+*.apk
+*.xapk
+*.apks
+
+# Logs & Debug Screenshots
+*.log
+logs/
+debug_screenshots/
+debug_*.png
+calibration_*.png
+calibration_grid.png
+
+# OS
+.DS_Store
+Thumbs.db
