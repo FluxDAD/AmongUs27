@@ -13,9 +13,6 @@
       "version": "latest"
     }
   },
-  "runArgs": [
-    "--device=/dev/kvm"
-  ],
   "forwardPorts": [
     6080
   ],

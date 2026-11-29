@@ -7,7 +7,13 @@ AVD_HOME="${ANDROID_AVD_HOME:-${REPO_ROOT}/.android-avd}"
 AVD_NAME="${AVD_NAME:-amongus_pixel}"
 SYS_IMAGE="${ANDROID_SYS_IMAGE:-system-images;android-34;google_apis_playstore;x86_64}"
 EMU_MEMORY="${EMU_MEMORY:-3584}"
-BOOT_TIMEOUT="${BOOT_TIMEOUT:-180}"
+# Ohne KVM (z.B. GitHub Codespaces, keine Nested Virtualization) ist der Boot
+# per Software-Emulation (-no-accel) deutlich langsamer -> laengeres Timeout.
+if [ -e /dev/kvm ]; then
+  BOOT_TIMEOUT="${BOOT_TIMEOUT:-180}"
+else
+  BOOT_TIMEOUT="${BOOT_TIMEOUT:-3600}"
+fi
 FOREGROUND=false
 
 for arg in "$@"; do
@@ -50,12 +56,15 @@ if [ -e /dev/kvm ]; then
 else
   echo "========================================================================" >&2
   echo "WARNUNG: /dev/kvm existiert nicht! KVM ist in dieser VM nicht aktiv." >&2
-  echo "In GitHub Codespaces bitte eine VM mit 4 Cores / 16 GB RAM wählen." >&2
-  if [ "${EMULATOR_NO_ACCEL:-0}" = "1" ]; then
-    echo "Fallback EMULATOR_NO_ACCEL=1 aktiv: Starte ohne Hardware-Beschleunigung." >&2
+  echo "GitHub Codespaces bieten keine Nested Virtualization (kein KVM)." >&2
+  # Standard: automatischer Fallback auf Software-Emulation (EMULATOR_NO_ACCEL=1).
+  # Mit EMULATOR_NO_ACCEL=0 kann der Abbruch bei fehlendem KVM erzwungen werden.
+  if [ "${EMULATOR_NO_ACCEL:-1}" = "1" ]; then
+    echo "Fallback aktiv: Starte ohne Hardware-Beschleunigung (-no-accel)." >&2
+    echo "HINWEIS: Der Emulator ist dadurch deutlich langsamer (Software-Emulation)." >&2
     KVM_ARGS+=("-no-accel")
   else
-    echo "Abbruch (für langsamen Fallback-Test EMULATOR_NO_ACCEL=1 setzen)." >&2
+    echo "Abbruch: EMULATOR_NO_ACCEL=0 gesetzt und kein KVM verfügbar." >&2
     exit 1
   fi
   echo "========================================================================" >&2
